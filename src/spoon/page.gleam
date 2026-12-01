@@ -10,11 +10,6 @@ pub type Link {
   Link(url: uri.Uri, nofollow: Bool)
 }
 
-@internal
-pub fn is_crawlable(link: Link) -> Bool {
-  !link.nofollow
-}
-
 pub opaque type Page(item) {
   Page(
     url: requestable.Requestable,

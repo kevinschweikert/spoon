@@ -1,3 +1,31 @@
+//// Start a simple crawl with
+////
+//// ```gleam
+//// import spoon
+////
+//// pub fn main() -> Nil {
+////       let assert Ok(example_com) = spoon.request("https://example.com")
+////
+////       example_com
+////       |> spoon.new()
+////       |> spoon.run()
+//// }
+//// ```
+////
+//// If you want to collect all crawl events you can use the `fold` function.
+//// 
+//// ```gleam
+//// import spoon
+////
+//// pub fn main() -> Nil {
+////       let assert Ok(example_com) = spoon.request("https://example.com")
+////
+////       example_com
+////       |> spoon.new()
+////       |> spoon.fold([], fn(acc, visit){[visit, ..acc]})
+//// }
+//// ```
+
 import gleam/erlang/process
 import gleam/http/request
 import gleam/http/response
@@ -20,10 +48,12 @@ import spoon/internal/config
 import spoon/internal/coordinator
 import spoon/page
 
+/// type to represent a crawlable resource
 pub opaque type Requestable {
   Requestable(requestable.Requestable)
 }
 
+/// This holds the configuration for the crawl
 pub opaque type Builder(item) {
   Builder(config: config.Config(item))
 }
@@ -103,6 +133,14 @@ pub fn seed(builder: Builder(item), url: Requestable) -> Builder(item) {
   )
 }
 
+/// Configures the function responsible to make HTTP requests
+///
+/// Override this if you want to use your own HTTP client. Every HTTP request
+/// will be made by this function. It is recommended to not follow redirects,
+/// to get the full crawling information. Otherwise you won't see the in between
+/// hops.
+///
+/// By default `httpc` is used.
 pub fn fetch(
   builder: Builder(item),
   fetch: fn(request.Request(String)) ->
@@ -113,12 +151,7 @@ pub fn fetch(
 
 /// Callback when a new link was visited
 ///
-/// Override this if you want to use change the middleware or 
-/// how candidates get extracted from the page.
-///
-/// Default is using the following middlewares:
-///
-/// - `middleware.status_ok`
+/// You can inspect or modify the found links and extract data from a page.
 pub fn scrape(
   builder: Builder(a),
   scrape: fn(page.Page(item), response.Response(String)) -> page.Page(item),
@@ -133,7 +166,7 @@ pub fn max_pages(builder: Builder(item), max_pages: Int) -> Builder(item) {
 }
 
 /// Disables the page limit and will crawl unless no links are found.
-/// This will result in an unbounded crawl and should we used with care!
+/// This will result in an unbounded crawl and should be used with care!
 pub fn unlimited_pages(builder: Builder(item)) {
   Builder(config.Config(..builder.config, max_pages: option.None))
 }
