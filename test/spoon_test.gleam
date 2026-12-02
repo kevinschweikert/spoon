@@ -3,10 +3,13 @@ import gleam/http/request
 import gleam/http/response
 import gleam/list
 import gleam/option
+import gleam/result
+import gleam/string
 import gleam/uri
 import gleeunit
+import presentable_soup as soup
 import spoon
-import spoon/page
+import spoon/resource
 import spoon/visit
 
 pub fn main() -> Nil {
@@ -51,6 +54,10 @@ fn mock_fetch(
           response.new(200)
           |> response.set_header("content-type", "text/html")
           |> response.set_body(about_html())
+        "/products" ->
+          response.new(200)
+          |> response.set_header("content-type", "text/html")
+          |> response.set_body(products_html())
         _ -> response.new(404)
       }
       |> Ok
@@ -67,6 +74,7 @@ fn index_html() -> String {
   "<h1>Index</h1>
   <a href=\"/blog\">Blog</a>
   <a href=\"/about\">About</a>
+  <a href=\"/products\">Products</a>
   <a href=\"/old\">Old</a>
   <a href=\"/forbidden\">Forbidden</a>
   <a href=\"/secrets\" rel=\"nofollow\">Nofollow</a>
@@ -87,6 +95,15 @@ fn about_html() -> String {
   "
 }
 
+fn products_html() -> String {
+  "
+  <h1>Products</h1>
+  <span id=\"car_1\">Ferrari</span>
+  <span id=\"car_2\">Porsche</span>
+  <span id=\"car_3\">Lamborghini</span>
+  "
+}
+
 fn new_html() -> String {
   "<h1>New</h1>"
 }
@@ -104,19 +121,19 @@ pub fn integration_test() {
     |> spoon.delay(0)
     |> spoon.fetch(mock_fetch)
     |> spoon.scrape(fn(current, _response) {
-      page.set_item(current, page.url(current))
+      resource.set_scraped(current, resource.url(current))
     })
     |> spoon.fold([], fn(acc, visit) { [visit, ..acc] })
 
-  assert list.length(visits) == 9
+  assert list.length(visits) == 10
   let outcomes =
     visits
     |> list.map(fn(visit) { #(visit.url, visit.outcome) })
     |> dict.from_list()
 
-  let assert Ok(visit.Responded(status: 200, links:, item: option.Some(_))) =
+  let assert Ok(visit.Responded(status: 200, links:, scraped: option.Some(_))) =
     dict.get(outcomes, path("/index"))
-  assert list.length(links) == 8
+  assert list.length(links) == 9
   assert list.contains(links, other_host)
 
   let assert Ok(visit.Responded(status: 200, links: [], ..)) =
@@ -125,6 +142,9 @@ pub fn integration_test() {
   let assert Ok(visit.Responded(status: 200, links:, ..)) =
     dict.get(outcomes, path("/about"))
   assert list.length(links) == 1
+
+  let assert Ok(visit.Responded(status: 200, ..)) =
+    dict.get(outcomes, path("/products"))
 
   let assert Ok(visit.Responded(status: 301, links:, ..)) =
     dict.get(outcomes, path("/old"))
@@ -142,7 +162,7 @@ pub fn integration_test() {
   let assert Ok(visit.Skipped(visit.Disallowed)) =
     dict.get(outcomes, path("/forbidden"))
 
-  let assert Ok(visit.Responded(status: 200, links: [], item: option.None)) =
+  let assert Ok(visit.Responded(status: 200, links: [], scraped: option.None)) =
     dict.get(outcomes, path("/noindex"))
 
   assert !dict.has_key(outcomes, path("/secrets"))
@@ -151,7 +171,31 @@ pub fn integration_test() {
 }
 
 pub fn scraper_collects_many_items_per_page_test() {
-  assert True
+  let assert Ok(start) = spoon.request("http://example.com/index")
+  let assert Ok(products) =
+    spoon.new(start)
+    |> spoon.delay(0)
+    |> spoon.fetch(mock_fetch)
+    |> spoon.scrape(fn(resource, response) {
+      let products =
+        soup.elements([soup.with_tag("span")])
+        |> soup.return(soup.text_content())
+        |> soup.scrape(response.body)
+        |> result.unwrap([])
+        |> list.flatten()
+        |> list.map(string.lowercase)
+
+      resource.set_scraped(resource, products)
+    })
+    |> spoon.fold([], fn(products, visit) {
+      case visit.outcome {
+        visit.Responded(scraped: option.Some(prods), ..) ->
+          list.append(products, prods)
+        _ -> products
+      }
+    })
+
+  assert products == ["ferrari", "porsche", "lamborghini"]
 }
 
 pub fn link_checker_reports_dead_links_with_referrers_test() {
@@ -203,12 +247,4 @@ pub fn site_audit_builds_graph_with_redirect_edges_test() {
   assert list.contains(edges, #(path("/index"), path("/forbidden")))
   let assert Ok(visit.Skipped(visit.Disallowed)) =
     dict.get(nodes, path("/forbidden"))
-}
-
-pub fn indexer_writes_each_page_to_a_store_test() {
-  assert True
-}
-
-pub fn embedded_crawl_starts_stops_and_reports_progress_test() {
-  assert True
 }

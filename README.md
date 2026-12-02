@@ -22,16 +22,12 @@ By default it tries to be as polite as possible. That means:
 - defaults to a 1s request interval per host
 - defaults to stay on the configured host
 
-```gleam
-import spoon
+```gleam usage
+let assert Ok(example_com) = spoon.request("https://example.com")
 
-pub fn main() -> Nil {
-      let assert Ok(example_com) = spoon.request("https://example.com")
-
-      example_com
-      |> spoon.new()
-      |> spoon.run()
-}
+example_com
+|> spoon.new()
+|> spoon.run()
 ```
 
 Further documentation can be found at <https://spoon.hexdocs.pm/>.

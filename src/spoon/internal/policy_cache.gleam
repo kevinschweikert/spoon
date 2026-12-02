@@ -12,10 +12,8 @@ import gleam/otp/supervision
 import gleam/result
 import gleam/time/duration
 import gleam/time/timestamp
-import gleam/uri
 import grip
 import grip/origin
-import logging
 import spoon/internal/config
 import spoon/internal/frontier
 import spoon/internal/requestable
@@ -29,10 +27,10 @@ type Waiting {
   )
 }
 
-type Cache(item) {
+type Cache(scraped) {
   Cache(
     name: process.Name(Message),
-    config: config.Config(item),
+    config: config.Config(scraped),
     policies: dict.Dict(origin.Origin, Entry),
     pending: dict.Dict(origin.Origin, List(Waiting)),
     workers: process.Name(worker.Message),
@@ -63,7 +61,7 @@ pub type PolicyAnswer {
 
 pub fn supervised(
   name: process.Name(Message),
-  config: config.Config(item),
+  config: config.Config(scraped),
   workers: process.Name(worker.Message),
 ) -> supervision.ChildSpecification(process.Subject(Message)) {
   supervision.worker(fn() { start(name, config, workers) })
@@ -72,7 +70,7 @@ pub fn supervised(
 
 pub fn start(
   name: process.Name(Message),
-  config: config.Config(item),
+  config: config.Config(scraped),
   workers: process.Name(worker.Message),
 ) -> Result(actor.Started(process.Subject(Message)), actor.StartError) {
   actor.new(Cache(
@@ -88,9 +86,9 @@ pub fn start(
 }
 
 fn handle_message(
-  cache: Cache(item),
+  cache: Cache(scraped),
   message: Message,
-) -> actor.Next(Cache(item), Message) {
+) -> actor.Next(Cache(scraped), Message) {
   case message {
     Check(scoop:, reply:) -> {
       let waiting = Waiting(scoop:, reply:)
@@ -104,12 +102,6 @@ fn handle_message(
         }
         Pending -> cache |> add_pending(waiting) |> actor.continue
         Stale -> {
-          // TODO: remove logging dependency before release
-          logging.log(
-            logging.Debug,
-            "[POLICY] Fetching "
-              <> origin.robots_url(scoop.requestable.origin) |> uri.to_string(),
-          )
           spawn_fetch(
             cache.name,
             cache.workers,
@@ -149,7 +141,7 @@ fn handle_message(
   }
 }
 
-fn lookup(cache: Cache(item), scoop: frontier.Scoop) -> Lookup {
+fn lookup(cache: Cache(scraped), scoop: frontier.Scoop) -> Lookup {
   let pending = dict.has_key(cache.pending, scoop.requestable.origin)
   case dict.get(cache.policies, scoop.requestable.origin) {
     Ok(Entry(policy:, fetched_at:)) ->
@@ -193,7 +185,7 @@ fn spawn_fetch(
   )
 }
 
-fn add_pending(cache: Cache(item), waiting: Waiting) -> Cache(item) {
+fn add_pending(cache: Cache(scraped), waiting: Waiting) -> Cache(scraped) {
   let origin = waiting.scoop.requestable.origin
   let waitings = dict.get(cache.pending, origin) |> result.unwrap([])
   Cache(

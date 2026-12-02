@@ -17,14 +17,14 @@ import spoon/internal/crawl
 import spoon/internal/frontier
 import spoon/internal/policy_cache
 import spoon/internal/requestable
-import spoon/page
+import spoon/resource
 import spoon/visit
 
 pub fn run(
   scoop: frontier.Scoop,
-  config: config.Config(item),
+  config: config.Config(scraped),
   policy_cache: process.Name(policy_cache.Message),
-) -> crawl.Event(item) {
+) -> crawl.Event(scraped) {
   let config.Config(fetch:, scrape:, user_agent:, respect_robots:, ..) = config
   let policy_answer = case respect_robots {
     True ->
@@ -72,42 +72,48 @@ pub fn run(
 fn responded(
   scoop: frontier.Scoop,
   response: response.Response(String),
-  scrape: fn(page.Page(item), response.Response(String)) -> page.Page(item),
-) -> crawl.Attempt(item) {
+  scrape: fn(resource.Resource(scraped), response.Response(String)) ->
+    resource.Resource(scraped),
+) -> crawl.Attempt(scraped) {
   let prefilled =
-    page.from_scoop(scoop)
+    resource.from_scoop(scoop)
     |> prefill_anchors(response.body)
     |> prefill_location_header(response.headers)
-  let scraped = case http_ok(response.status) && is_noindex(response.body) {
+  let scraped_resource = case
+    http_ok(response.status) && is_noindex(response.body)
+  {
     True -> prefilled
     False -> scrape(prefilled, response)
   }
   crawl.Responded(
     status: response.status,
-    links: page.requestable_links(scraped),
-    item: page.item(scraped),
+    links: resource.requestable_links(scraped_resource),
+    scraped: resource.scraped(scraped_resource),
   )
 }
 
 fn prefill_location_header(
-  page: page.Page(item),
+  resource: resource.Resource(scraped),
   headers: List(#(String, String)),
-) -> page.Page(item) {
+) -> resource.Resource(scraped) {
   case headers |> dict.from_list() |> dict.get("location") {
     Ok(location) ->
       case uri.parse(location) {
         Ok(link) ->
-          case page.add_link(page, link) {
-            Ok(new_page) -> new_page
-            Error(_) -> page
+          case resource.add_link(resource, link) {
+            Ok(new_resource) -> new_resource
+            Error(_) -> resource
           }
-        Error(_) -> page
+        Error(_) -> resource
       }
-    Error(_) -> page
+    Error(_) -> resource
   }
 }
 
-fn prefill_anchors(page: page.Page(item), body: String) -> page.Page(item) {
+fn prefill_anchors(
+  resource: resource.Resource(scraped),
+  body: String,
+) -> resource.Resource(scraped) {
   [soup.with_tag("a")]
   |> soup.elements()
   |> soup.return(soup.attributes())
@@ -117,10 +123,10 @@ fn prefill_anchors(page: page.Page(item), body: String) -> page.Page(item) {
   |> list.filter(allowed_to_follow)
   |> list.filter_map(has_href)
   |> list.filter_map(uri.parse)
-  |> list.fold(page, fn(page, link) {
-    case page.add_link(page, link) {
-      Ok(new_page) -> new_page
-      Error(_) -> page
+  |> list.fold(resource, fn(resource, link) {
+    case resource.add_link(resource, link) {
+      Ok(new_resource) -> new_resource
+      Error(_) -> resource
     }
   })
 }

@@ -9,35 +9,35 @@ import spoon/internal/policy_cache
 import spoon/internal/worker
 import spoon/visit
 
-pub type Coordinator(item, acc) {
+pub type Coordinator(acc, scraped) {
   Coordinator(
-    self: process.Subject(Message(item)),
-    name: process.Name(Message(item)),
+    self: process.Subject(Message(scraped)),
+    name: process.Name(Message(scraped)),
     workers: process.Name(worker.Message),
     policy_cache: process.Name(policy_cache.Message),
     reply: process.Subject(acc),
     crawl: crawl.Crawl,
-    config: config.Config(item),
+    config: config.Config(scraped),
     accumulator: acc,
-    combine: fn(acc, visit.Visit(item)) -> acc,
+    combine: fn(acc, visit.Visit(scraped)) -> acc,
   )
 }
 
-pub type Message(item) {
-  Start(List(crawl.Effect(item)))
-  Crawl(crawl.Event(item))
+pub type Message(scraped) {
+  Start(List(crawl.Effect(scraped)))
+  Crawl(crawl.Event(scraped))
   Wake
 }
 
 pub fn supervised(
-  name: process.Name(Message(item)),
-  config: config.Config(item),
+  name: process.Name(Message(scraped)),
+  config: config.Config(scraped),
   initial: acc,
-  combine: fn(acc, visit.Visit(item)) -> acc,
+  combine: fn(acc, visit.Visit(scraped)) -> acc,
   reply: process.Subject(acc),
   workers: process.Name(worker.Message),
   policy_cache: process.Name(policy_cache.Message),
-) -> supervision.ChildSpecification(process.Subject(Message(item))) {
+) -> supervision.ChildSpecification(process.Subject(Message(scraped))) {
   supervision.worker(fn() {
     start(name, config, initial, combine, reply, workers, policy_cache)
   })
@@ -45,15 +45,15 @@ pub fn supervised(
 }
 
 pub fn start(
-  name: process.Name(Message(item)),
-  config: config.Config(item),
+  name: process.Name(Message(scraped)),
+  config: config.Config(scraped),
   initial: acc,
-  combine: fn(acc, visit.Visit(item)) -> acc,
+  combine: fn(acc, visit.Visit(scraped)) -> acc,
   reply: process.Subject(acc),
   workers: process.Name(worker.Message),
   policy_cache: process.Name(policy_cache.Message),
-) -> Result(actor.Started(process.Subject(Message(item))), actor.StartError) {
-  actor.new_with_initialiser(100, fn(self: process.Subject(Message(item))) {
+) -> Result(actor.Started(process.Subject(Message(scraped))), actor.StartError) {
+  actor.new_with_initialiser(100, fn(self: process.Subject(Message(scraped))) {
     let now = config.clock()
 
     let crawl_settings =
@@ -90,9 +90,9 @@ pub fn start(
 }
 
 fn handle_message(
-  coordinator: Coordinator(item, acc),
-  message: Message(item),
-) -> actor.Next(Coordinator(item, acc), Message(item)) {
+  coordinator: Coordinator(acc, scraped),
+  message: Message(scraped),
+) -> actor.Next(Coordinator(acc, scraped), Message(scraped)) {
   let now = coordinator.config.clock()
   case message {
     Start(effects) -> execute(coordinator, effects, now)
@@ -111,10 +111,10 @@ fn handle_message(
 }
 
 fn execute(
-  coordinator: Coordinator(item, acc),
-  effects: List(crawl.Effect(item)),
+  coordinator: Coordinator(acc, scraped),
+  effects: List(crawl.Effect(scraped)),
   now: Int,
-) -> actor.Next(Coordinator(item, acc), a) {
+) -> actor.Next(Coordinator(acc, scraped), a) {
   case effects {
     [] -> actor.continue(coordinator)
     [crawl.Done, ..] -> {

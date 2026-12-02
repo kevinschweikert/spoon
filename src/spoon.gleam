@@ -37,7 +37,6 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/result
 import gleam/string
 import gleam/uri
-import logging
 import spoon/internal/crawl
 import spoon/internal/policy_cache
 import spoon/internal/requestable
@@ -46,7 +45,7 @@ import spoon/visit
 
 import spoon/internal/config
 import spoon/internal/coordinator
-import spoon/page
+import spoon/resource
 
 /// type to represent a crawlable resource
 pub opaque type Requestable {
@@ -54,8 +53,8 @@ pub opaque type Requestable {
 }
 
 /// This holds the configuration for the crawl
-pub opaque type Builder(item) {
-  Builder(config: config.Config(item))
+pub opaque type Builder(scraped) {
+  Builder(config: config.Config(scraped))
 }
 
 /// This converts a string representing a string to an internal
@@ -101,7 +100,7 @@ pub fn new(url url: Requestable) -> Builder(Nil) {
       base_url: requestable,
       seeds: [],
       fetch: default_fetch,
-      scrape: fn(page, _response) { page },
+      scrape: fn(resource, _response) { resource },
       max_pages: option.Some(10),
       max_depth: option.None,
       max_concurrency: 10,
@@ -126,7 +125,7 @@ pub fn new(url url: Requestable) -> Builder(Nil) {
 ///
 /// If no seed is given, the only starting url is the one given in
 /// `new`
-pub fn seed(builder: Builder(item), url: Requestable) -> Builder(item) {
+pub fn seed(builder: Builder(scraped), url: Requestable) -> Builder(scraped) {
   let Requestable(requestable) = url
   Builder(
     config.Config(..builder.config, seeds: [requestable, ..builder.config.seeds]),
@@ -142,7 +141,7 @@ pub fn seed(builder: Builder(item), url: Requestable) -> Builder(item) {
 ///
 /// By default `httpc` is used.
 pub fn fetch(
-  builder: Builder(item),
+  builder: Builder(scraped),
   fetch: fn(request.Request(String)) ->
     Result(response.Response(String), visit.Failure),
 ) {
@@ -154,20 +153,24 @@ pub fn fetch(
 /// You can inspect or modify the found links and extract data from a page.
 pub fn scrape(
   builder: Builder(a),
-  scrape: fn(page.Page(item), response.Response(String)) -> page.Page(item),
-) -> Builder(item) {
+  scrape: fn(resource.Resource(scraped), response.Response(String)) ->
+    resource.Resource(scraped),
+) -> Builder(scraped) {
   Builder(config.Config(..builder.config, scrape:))
 }
 
 /// Sets the maximum number of pages after the crawl will be
 /// aborted
-pub fn max_pages(builder: Builder(item), max_pages: Int) -> Builder(item) {
+pub fn max_pages(
+  builder: Builder(scraped),
+  max_pages: Int,
+) -> Builder(scraped) {
   Builder(config.Config(..builder.config, max_pages: option.Some(max_pages)))
 }
 
 /// Disables the page limit and will crawl unless no links are found.
 /// This will result in an unbounded crawl and should be used with care!
-pub fn unlimited_pages(builder: Builder(item)) {
+pub fn unlimited_pages(builder: Builder(scraped)) {
   Builder(config.Config(..builder.config, max_pages: option.None))
 }
 
@@ -178,21 +181,24 @@ pub fn unlimited_pages(builder: Builder(item)) {
 /// Eeach child URL: depth == 2
 /// Each child of child URL: depth == 3
 /// ...
-pub fn max_depth(builder: Builder(item), max_depth: Int) -> Builder(item) {
+pub fn max_depth(
+  builder: Builder(scraped),
+  max_depth: Int,
+) -> Builder(scraped) {
   Builder(config.Config(..builder.config, max_depth: option.Some(max_depth)))
 }
 
 /// Sets the maximum number of in flight HTTP requests at a given time
 pub fn max_concurrency(
-  builder: Builder(item),
+  builder: Builder(scraped),
   max_concurrency: Int,
-) -> Builder(item) {
+) -> Builder(scraped) {
   Builder(config.Config(..builder.config, max_concurrency:))
 }
 
 /// Sets the minimum delay in milliseconds between two requests to
 /// the same host.
-pub fn delay(builder: Builder(item), delay_ms: Int) -> Builder(item) {
+pub fn delay(builder: Builder(scraped), delay_ms: Int) -> Builder(scraped) {
   Builder(config.Config(..builder.config, delay_ms:))
 }
 
@@ -200,24 +206,27 @@ pub fn delay(builder: Builder(item), delay_ms: Int) -> Builder(item) {
 /// it's rules. It is recommended to keep this set to `True` so the crawl is
 /// not overloading servers and requesting unwanted resources.
 pub fn respect_robots(
-  builder: Builder(item),
+  builder: Builder(scraped),
   respect_robots: Bool,
-) -> Builder(item) {
+) -> Builder(scraped) {
   Builder(config.Config(..builder.config, respect_robots:))
 }
 
 /// Sets how often a URL is retried after an unsuccesful fetch before
 /// it gets dropped
 pub fn max_attempts(
-  builder: Builder(item),
+  builder: Builder(scraped),
   max_attempts: Int,
-) -> Builder(item) {
+) -> Builder(scraped) {
   Builder(config.Config(..builder.config, max_attempts:))
 }
 
 /// Sets the user agent for identifying HTTP requests and matching
 /// the `robots.txt` rules.
-pub fn user_agent(builder: Builder(item), user_agent: String) -> Builder(item) {
+pub fn user_agent(
+  builder: Builder(scraped),
+  user_agent: String,
+) -> Builder(scraped) {
   Builder(config.Config(..builder.config, user_agent:))
 }
 
@@ -226,7 +235,7 @@ pub fn user_agent(builder: Builder(item), user_agent: String) -> Builder(item) {
 ///
 /// By default the initial url is used  as the only host, so we crawl only
 /// on a single host if not further specified.
-pub fn allowed_hosts(builder: Builder(item), allowed: List(String)) {
+pub fn allowed_hosts(builder: Builder(scraped), allowed: List(String)) {
   Builder(
     config.Config(
       ..builder.config,
@@ -237,7 +246,7 @@ pub fn allowed_hosts(builder: Builder(item), allowed: List(String)) {
 
 /// Disables host matching and basically crawls the whole web.
 /// Use with caution!
-pub fn allow_all_hosts(builder: Builder(item)) {
+pub fn allow_all_hosts(builder: Builder(scraped)) {
   Builder(config.Config(..builder.config, scope: crawl.AllowAll))
 }
 
@@ -255,18 +264,12 @@ pub fn run(builder: Builder(Nil)) -> Result(Nil, actor.StartError) {
 /// Same as `list.fold` that it accepts an inital value
 /// and an accumulator.
 pub fn fold(
-  builder: Builder(item),
+  builder: Builder(scraped),
   initial: acc,
-  combine: fn(acc, visit.Visit(item)) -> acc,
+  combine: fn(acc, visit.Visit(scraped)) -> acc,
 ) -> Result(acc, actor.StartError) {
-  let coordinator_name = process.new_name("coordinator")
-  let workers_name = process.new_name("workers")
-  let policy_cache_name = process.new_name("policy_cache")
   let reply = process.new_subject()
   use _ <- result.try(start_supervision_tree(
-    workers_name,
-    coordinator_name,
-    policy_cache_name,
     builder.config,
     reply,
     initial,
@@ -296,22 +299,21 @@ fn default_fetch(
 }
 
 fn start_supervision_tree(
-  worker_name: process.Name(worker.Message),
-  policy_cache_name: process.Name(_),
-  coordinator_name: process.Name(_),
-  config: config.Config(item),
+  config: config.Config(scraped),
   reply: process.Subject(acc),
   initial: acc,
-  combine: fn(acc, visit.Visit(item)) -> acc,
+  combine: fn(acc, visit.Visit(scraped)) -> acc,
 ) -> StartResult(_) {
-  logging.configure()
+  let coordinator_name = process.new_name("coordinator")
+  let workers_name = process.new_name("workers")
+  let policy_cache_name = process.new_name("policy_cache")
 
   supervisor.new(supervisor.RestForOne)
-  |> supervisor.add(worker.supervised(worker_name))
+  |> supervisor.add(worker.supervised(workers_name))
   |> supervisor.add(policy_cache.supervised(
     policy_cache_name,
     config,
-    worker_name,
+    workers_name,
   ))
   |> supervisor.add(coordinator.supervised(
     coordinator_name,
@@ -319,7 +321,7 @@ fn start_supervision_tree(
     initial,
     combine,
     reply,
-    worker_name,
+    workers_name,
     policy_cache_name,
   ))
   |> supervisor.start()

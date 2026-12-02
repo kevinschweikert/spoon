@@ -17,7 +17,9 @@ gleam_stdlib = ">= 1.1.0 and < 2.0.0"
 grip = {git = "https://tangled.org/kevinschweikert.de/grip", ref = "main"}
 gleam_deque = ">= 1.0.0 and < 2.0.0"
 gleam_time = ">= 1.11.0 and < 2.0.0"
-logging = ">= 1.5.0 and < 2.0.0"
 
 [dev_dependencies]
 gleeunit = ">= 1.0.0 and < 2.0.0"
+checkmark = ">= 3.0.1 and < 4.0.0"
+simplifile = ">= 2.7.0 and < 3.0.0"
+envoy = ">= 1.2.0 and < 2.0.0"

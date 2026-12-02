@@ -23,11 +23,14 @@ fn scoop(text: String) -> frontier.Scoop {
   frontier.new_scoop(option.None, req(text))
 }
 
-fn fetch(text: String) -> crawl.Effect(item) {
+fn fetch(text: String) -> crawl.Effect(scraped) {
   crawl.Fetch(scoop(text))
 }
 
-fn emitted(text: String, outcome: visit.Outcome(item)) -> crawl.Effect(item) {
+fn emitted(
+  text: String,
+  outcome: visit.Outcome(scraped),
+) -> crawl.Effect(scraped) {
   crawl.Emit(visit.Visit(
     url: requestable.to_uri(req(text)),
     depth: 0,
@@ -36,15 +39,15 @@ fn emitted(text: String, outcome: visit.Outcome(item)) -> crawl.Effect(item) {
   ))
 }
 
-fn responded(links: List(String)) -> visit.Outcome(item) {
+fn responded(links: List(String)) -> visit.Outcome(scraped) {
   visit.Responded(
     status: 200,
     links: list.map(links, fn(link) { requestable.to_uri(req(link)) }),
-    item: option.None,
+    scraped: option.None,
   )
 }
 
-fn fetched_urls(effects: List(crawl.Effect(item))) -> List(String) {
+fn fetched_urls(effects: List(crawl.Effect(scraped))) -> List(String) {
   list.filter_map(effects, fn(effect) {
     case effect {
       crawl.Fetch(fetched) ->
@@ -70,13 +73,13 @@ fn succeeded(
   text: String,
   links: List(String),
   crawl_delay_ms: option.Option(Int),
-) -> crawl.Event(item) {
+) -> crawl.Event(scraped) {
   crawl.Attempted(
     scoop: scoop(text),
     crawl_delay_ms:,
     attempt: crawl.Responded(
       status: 200,
-      item: option.None,
+      scraped: option.None,
       links: list.map(links, req),
     ),
   )
@@ -85,7 +88,7 @@ fn succeeded(
 fn failed(
   in_flight: frontier.Scoop,
   failure: visit.Failure,
-) -> crawl.Event(item) {
+) -> crawl.Event(scraped) {
   crawl.Attempted(
     scoop: in_flight,
     crawl_delay_ms: option.None,
@@ -93,7 +96,7 @@ fn failed(
   )
 }
 
-fn skipped(text: String) -> crawl.Event(item) {
+fn skipped(text: String) -> crawl.Event(scraped) {
   crawl.Attempted(
     scoop: scoop(text),
     crawl_delay_ms: option.None,

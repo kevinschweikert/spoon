@@ -1,17 +1,17 @@
 import gleam/option
 import gleam/uri
 
-pub type Visit(item) {
+pub type Visit(scraped) {
   Visit(
     url: uri.Uri,
     depth: Int,
-    outcome: Outcome(item),
+    outcome: Outcome(scraped),
     parent: option.Option(uri.Uri),
   )
 }
 
-pub type Outcome(item) {
-  Responded(status: Int, links: List(uri.Uri), item: option.Option(item))
+pub type Outcome(scraped) {
+  Responded(status: Int, links: List(uri.Uri), scraped: option.Option(scraped))
   Skipped(reason: Skip)
   Failed(reason: Failure)
 }

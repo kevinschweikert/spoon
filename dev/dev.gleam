@@ -3,7 +3,7 @@ import gleam/int
 import gleam/io
 import gleam/uri
 import spoon
-import spoon/page
+import spoon/resource
 
 pub fn main() {
   let assert Ok(url) = spoon.request("https://kevinschweikert.de")
@@ -18,10 +18,10 @@ pub fn main() {
 }
 
 fn on_site(
-  current: page.Page(String),
+  current: resource.Resource(String),
   resp: response.Response(String),
-) -> page.Page(String) {
-  let url = uri.to_string(page.url(current))
+) -> resource.Resource(String) {
+  let url = uri.to_string(resource.url(current))
   io.println(int.to_string(resp.status) <> " " <> url)
-  page.set_item(current, url)
+  resource.set_scraped(current, url)
 }

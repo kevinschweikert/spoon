@@ -3,16 +3,17 @@ import gleam/http/response
 import gleam/option
 import spoon/internal/crawl
 import spoon/internal/requestable
-import spoon/page
+import spoon/resource
 import spoon/visit
 
-pub type Config(item) {
+pub type Config(scraped) {
   Config(
     base_url: requestable.Requestable,
     seeds: List(requestable.Requestable),
     fetch: fn(request.Request(String)) ->
       Result(response.Response(String), visit.Failure),
-    scrape: fn(page.Page(item), response.Response(String)) -> page.Page(item),
+    scrape: fn(resource.Resource(scraped), response.Response(String)) ->
+      resource.Resource(scraped),
     max_pages: option.Option(Int),
     max_concurrency: Int,
     user_agent: String,

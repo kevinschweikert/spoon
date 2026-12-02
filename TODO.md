@@ -7,13 +7,14 @@ I know this is LLM generated but this is my way of brainstorming and keeping tra
 Pure modules decide, processes only wire. Modules follow the domain, few and large.
 `Requestable → Scoop → Fetched → Attempt → Visit`
 
-Modules: public `spoon`, `spoon/page`, `spoon/visit`; internal `requestable`, `frontier`, `crawl` (with `Attempt` and scope), `fetcher` (stages and link discovery), `robots`, `coordinator`, `worker`.
+Modules: public `spoon`, `spoon/resource`, `spoon/visit`; internal `requestable`, `frontier`, `crawl` (with `Attempt` and scope), `fetcher` (stages and link discovery), `robots`, `coordinator`, `worker`.
 
 | Word                               | Means                                             | Module             |
 | ---------------------------------- | ------------------------------------------------- | ------------------ |
 | `Requestable`                      | a checked address                                 | `requestable`      |
 | `Scoop`                            | a URL waiting in or taken from the frontier       | `frontier`         |
 | `Fetched`                          | a scoop with its response, inside the worker      | `fetcher`          |
+| `Resource`                         | a fetched URL's working record; `scrape` mutates it | `resource`        |
 | `Attempt`                          | result of one try; may be retried                 | `crawl`            |
 | `Visit`                            | final result for one URL; what `fold` gets        | `visit`            |
 | `Responded` / `Skipped` / `Failed` | the three outcomes, same in `Attempt` and `Visit` |                    |

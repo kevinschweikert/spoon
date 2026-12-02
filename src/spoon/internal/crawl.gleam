@@ -37,17 +37,17 @@ pub type Crawl {
   )
 }
 
-pub type Attempt(item) {
+pub type Attempt(scraped) {
   Responded(
     status: Int,
-    item: option.Option(item),
+    scraped: option.Option(scraped),
     links: List(requestable.Requestable),
   )
   Skipped(visit.Skip)
   Failed(visit.Failure)
 }
 
-pub type Event(item) {
+pub type Event(scraped) {
   Attempted(
     scoop: frontier.Scoop,
     // this is the request rate from robots.txt
@@ -55,19 +55,19 @@ pub type Event(item) {
     // and fetched in the core.
     // if core owns robots they can be split
     crawl_delay_ms: option.Option(Int),
-    attempt: Attempt(item),
+    attempt: Attempt(scraped),
   )
   Woke
 }
 
-pub type Effect(item) {
+pub type Effect(scraped) {
   Fetch(frontier.Scoop)
   Wake(at: Int)
-  Emit(visit.Visit(item))
+  Emit(visit.Visit(scraped))
   Done
 }
 
-pub fn new(settings: Settings, now: Int) -> #(Crawl, List(Effect(item))) {
+pub fn new(settings: Settings, now: Int) -> #(Crawl, List(Effect(scraped))) {
   let crawl =
     Crawl(
       settings:,
@@ -83,16 +83,16 @@ pub fn new(settings: Settings, now: Int) -> #(Crawl, List(Effect(item))) {
 
 pub fn update(
   crawl: Crawl,
-  event: Event(item),
+  event: Event(scraped),
   now: Int,
-) -> #(Crawl, List(Effect(item))) {
+) -> #(Crawl, List(Effect(scraped))) {
   case event {
     Woke -> dispatch(crawl, now, [])
     Attempted(attempt:, scoop:, crawl_delay_ms:) -> {
       case frontier.in_flight_for(crawl.frontier, scoop.requestable.origin) {
         option.Some(in_flight) if in_flight == scoop ->
           case attempt {
-            Responded(links:, status:, item:) -> {
+            Responded(links:, status:, scraped:) -> {
               crawl
               |> settle(scoop.requestable.origin, crawl_delay_ms, now)
               |> increment_request()
@@ -108,7 +108,7 @@ pub fn update(
                   depth: scoop.depth,
                   outcome: visit.Responded(
                     status:,
-                    item:,
+                    scraped:,
                     links: list.map(links, requestable.to_uri),
                   ),
                 )),
@@ -249,15 +249,15 @@ fn penalize(
   )
 }
 
-// fn next(crawl: Crawl, now: Int) -> #(Crawl, List(Effect(item))) {
+// fn next(crawl: Crawl, now: Int) -> #(Crawl, List(Effect(scraped))) {
 //   dispatch(crawl, now, [])
 // }
 
 fn dispatch(
   crawl: Crawl,
   now: Int,
-  effects: List(Effect(item)),
-) -> #(Crawl, List(Effect(item))) {
+  effects: List(Effect(scraped)),
+) -> #(Crawl, List(Effect(scraped))) {
   use <- bool.guard(capacity_reached(crawl), finish(crawl, effects))
   let #(frontier, popped) = frontier.pop(crawl.frontier, now)
   {
@@ -275,8 +275,8 @@ fn dispatch(
 
 fn finish(
   crawl: Crawl,
-  effects: List(Effect(item)),
-) -> #(Crawl, List(Effect(item))) {
+  effects: List(Effect(scraped)),
+) -> #(Crawl, List(Effect(scraped))) {
   case frontier.in_flight(crawl.frontier) == 0 {
     True -> #(crawl, list.reverse([Done, ..effects]))
     False -> #(crawl, list.reverse(effects))
